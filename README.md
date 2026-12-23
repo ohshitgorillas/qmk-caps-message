@@ -17,7 +17,7 @@ Tap it while a plain Caps Lock is on, and that Caps Lock ends at Enter too.
 ## What ends it
 
 - **Enter** and keypad Enter, alone or with Ctrl, Alt or Cmd, since some apps send with those.
-- **Esc.**
+- **Esc,** from `QK_GESC` too.
 - **`CAPSMSG` again,** or anything else that turns Caps Lock off.
 
 **Shift+Enter doesn't,** because in most chat apps it starts a new line in the same message. There is no timeout.
@@ -68,7 +68,7 @@ void caps_finished(tap_dance_state_t *state, void *user_data) {
 }
 ```
 
-An Enter sent by your own code, a macro or a tap dance isn't seen. Call `caps_message_off()` after it.
+An Enter sent by your own code, a macro, a tap dance or Space Cadet's `SC_SENT` isn't seen. In your own code, call `caps_message_off()` after it.
 
 ## Installation
 

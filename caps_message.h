@@ -17,7 +17,7 @@ void caps_message_toggle(void);
 bool is_caps_message_on(void);
 
 // The keys that end the message, once they have been sent. The default is Enter
-// and keypad Enter without Shift, and Esc. Define it in your keymap to choose.
-// `keycode` is the plain key, such as KC_ENT for LT(1, KC_ENT) or C(KC_ENT),
-// and `mods` the modifiers sent with it, as MOD_BIT()s.
+// and keypad Enter without Shift, and Esc, from QK_GESC too. Define it in your
+// keymap to choose. `keycode` is the plain key, such as KC_ENT for LT(1, KC_ENT)
+// or C(KC_ENT), and `mods` the modifiers sent with it, as MOD_BIT()s.
 bool is_caps_message_end_key(uint16_t keycode, uint8_t mods);

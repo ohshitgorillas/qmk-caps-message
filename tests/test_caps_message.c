@@ -17,7 +17,8 @@ void housekeeping_task_caps_message(void);
 static bool    caps;          // Caps Lock, on the computer
 static bool    light;         // as last reported to the keyboard
 static bool    slow;          // the computer is slow to report
-static bool    taken;         // something after the module takes the key, as the Leader does
+static bool    oneshot_layer;  // a one-shot layer waits for the next key
+static bool    swapped;        // Magic swaps Esc and Caps Lock
 static bool    caps_word;
 static uint8_t mods, oneshot;
 static char    got[64];
@@ -34,6 +35,9 @@ static void loop(void) {
 uint8_t  get_mods(void) { return mods; }
 uint8_t  get_oneshot_mods(void) { return oneshot; }
 uint16_t get_tap_keycode(uint16_t keycode) { return keycode & 0xFF; }
+uint16_t keycode_config(uint16_t keycode) {
+    return !swapped ? keycode : keycode == KC_ESC ? KC_CAPS : keycode == KC_CAPS ? KC_ESC : keycode;
+}
 led_t    host_keyboard_led_state(void) { return (led_t){.caps_lock = light}; }
 void     caps_word_off(void) { caps_word = false; }
 bool     process_record_caps_message_kb(uint16_t keycode, keyrecord_t *record) { return true; }
@@ -54,15 +58,33 @@ static void send(uint16_t keycode) {
 
 void tap_code(uint8_t code) { send(code); }
 
+// QMK's process_record()
+static void process(uint16_t keycode, keyrecord_t *record) {
+    const bool pressed = record->event.pressed;
+    const bool held    = record->tap.count == 0 && (IS_QK_MOD_TAP(keycode) || IS_QK_LAYER_TAP(keycode));
+    if (!process_record_caps_message(keycode, record)) {
+        return;
+    }
+    if (keycode == QK_GRAVE_ESCAPE) {
+        if (pressed) {
+            mods & MOD_MASK_SG ? put('`') : send(KC_ESC);
+        }
+        return;  // QMK sends it itself and stops here
+    }
+    if (pressed && !held) {
+        send(keycode_config(keycode));
+    }
+    if (pressed && oneshot_layer) {
+        oneshot_layer         = false;
+        record->event.pressed = false;  // QMK releases the key on the same record
+        process(keycode, record);
+    }
+    post_process_record_caps_message(keycode, record);
+}
+
 static void event(uint16_t keycode, bool pressed, uint8_t count) {
     keyrecord_t record = {.event = {.pressed = pressed}, .tap = {.count = count}};
-    const bool  held   = count == 0 && (IS_QK_MOD_TAP(keycode) || IS_QK_LAYER_TAP(keycode));
-    if (process_record_caps_message(keycode, &record) && !taken) {
-        if (pressed && !held) {
-            send(keycode);
-        }
-        post_process_record_caps_message(keycode, &record);
-    }
+    process(keycode, &record);
     loop();
 }
 
@@ -85,7 +107,7 @@ static void check(const char *name, const char *want) {
 
 // Start each test with Caps Lock off and no message
 static void reset(void) {
-    slow = taken = false;
+    slow = oneshot_layer = swapped = false;
     mods = oneshot = 0;
     loop();
     caps_message_off();
@@ -141,6 +163,31 @@ int main(void) {
     check("and ends it when tapped", "^A/^a");
 
     reset();
+    tap(CAPS_MESSAGE), tap(SH_T(KC_ENT)), tap(KC_A);
+    check("so does a swap-hands Enter", "^/^a");
+
+    reset();
+    tap(CAPS_MESSAGE), oneshot_layer = true, tap(KC_ENT), tap(KC_A);
+    check("Enter through a one-shot layer ends it", "^/^a");
+
+    reset();
+    tap(CAPS_MESSAGE), tap_with(MOD_BIT(KC_LSFT), QK_GRAVE_ESCAPE), tap(KC_A), tap(QK_GRAVE_ESCAPE), tap(KC_A);
+    check("QK_GESC ends it when it sends Esc", "^`A!^a");
+
+    reset();
+    swapped = true;
+    tap(CAPS_MESSAGE), tap(KC_CAPS), tap(KC_A);
+    check("Esc and Caps Lock swapped: the key that sends Esc ends it", "^!^a");
+
+    reset();
+    swapped = slow = true;
+    light = true;  // still on when the key is handled
+    tap(CAPS_MESSAGE);
+    caps = true, got[0] = 0;
+    tap(KC_ESC), tap(KC_A);
+    check("and the key that sends Caps Lock turns it off once", "^a");
+
+    reset();
     tap(KC_CAPS), tap(KC_A), tap(KC_ENT), tap(KC_A);
     check("a plain Caps Lock outlasts Enter", "^A/A");
 
@@ -160,14 +207,6 @@ int main(void) {
     slow = false;
     loop(), tap(KC_ENT), tap(KC_A);
     check("a computer slow to report Caps Lock doesn't end it early", "^A/^a");
-
-    reset();
-    tap(CAPS_MESSAGE);
-    taken = true;
-    tap(KC_ENT);
-    taken = false;
-    tap(KC_A), tap(KC_ENT), tap(KC_A);
-    check("an Enter something else takes carries on", "^A/^a");
 
     reset();
     caps_word = true;

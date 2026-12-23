@@ -33,6 +33,7 @@ typedef struct {
 
 #define MOD_BIT(code)  (1 << ((code) & 0x07))
 #define MOD_MASK_SHIFT 0x22
+#define MOD_MASK_SG    0xAA
 
 #define C(kc)    (0x0100 | (kc))
 #define S(kc)    (0x0200 | (kc))
@@ -46,11 +47,17 @@ typedef struct {
 #define IS_QK_MOD_TAP(code)   ((code) >= 0x2000 && (code) <= 0x3FFF)
 #define IS_QK_LAYER_TAP(code) ((code) >= 0x4000 && (code) <= 0x4FFF)
 
+#define SH_T(kc)               (0x5600 | (kc))
+#define IS_QK_SWAP_HANDS(code) ((code) >= 0x5600 && (code) <= 0x56FF)
+
+#define QK_GRAVE_ESCAPE 0x7C16
+
 #define CAPS_MESSAGE 0x7E00
 
 uint8_t  get_mods(void);
 uint8_t  get_oneshot_mods(void);
 uint16_t get_tap_keycode(uint16_t keycode);
+uint16_t keycode_config(uint16_t keycode);
 led_t    host_keyboard_led_state(void);
 void     tap_code(uint8_t code);
 void     caps_word_off(void);

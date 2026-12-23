@@ -11,7 +11,7 @@ ASSERT_COMMUNITY_MODULES_MIN_API_VERSION(1, 0, 0);
 
 static bool active = false;  // Caps Lock is to end at the next end key
 static bool lit    = false;  // the computer has reported Caps Lock on since then
-static bool ending = false;  // the key going down now ends it, once it is sent
+static bool ending = false;  // an end key went down: Caps Lock goes off once it is sent
 
 // A keymap can define its own to choose the keys
 __attribute__((weak)) bool is_caps_message_end_key(uint16_t keycode, uint8_t mods) {
@@ -21,6 +21,8 @@ __attribute__((weak)) bool is_caps_message_end_key(uint16_t keycode, uint8_t mod
             return !(mods & MOD_MASK_SHIFT);  // Shift+Enter is a new line in the same message
         case KC_ESC:
             return true;
+        case QK_GRAVE_ESCAPE:
+            return !(mods & MOD_MASK_SG);  // with Shift or Cmd it types ` instead
     }
     return false;
 }
@@ -62,10 +64,10 @@ static bool ends_message(uint16_t keycode, keyrecord_t *record) {
     mods |= get_oneshot_mods();
 #endif
 
-    if (IS_QK_MOD_TAP(keycode) || IS_QK_LAYER_TAP(keycode)) {
+    if (IS_QK_MOD_TAP(keycode) || IS_QK_LAYER_TAP(keycode) || IS_QK_SWAP_HANDS(keycode)) {
 #ifndef NO_ACTION_TAPPING
         if (record->tap.count == 0) {
-            return false;  // held: a modifier or a layer key, not its tap key
+            return false;  // held: not its tap key
         }
 #endif
         keycode = get_tap_keycode(keycode);
@@ -75,7 +77,16 @@ static bool ends_message(uint16_t keycode, keyrecord_t *record) {
         mods |= own & 0x10 ? (own & 0x0F) << 4 : own;
         keycode = QK_MODS_GET_BASIC_KEYCODE(keycode);
     }
-    return is_caps_message_end_key(keycode, mods);
+    // the key really sent, if Magic swaps Esc with Caps Lock or `
+    return is_caps_message_end_key(keycode_config(keycode), mods);
+}
+
+// Turns Caps Lock off if an end key has been pressed
+static void finish(void) {
+    if (ending) {
+        ending = false;
+        caps_message_off();
+    }
 }
 
 bool process_record_caps_message(uint16_t keycode, keyrecord_t *record) {
@@ -98,21 +109,25 @@ bool process_record_caps_message(uint16_t keycode, keyrecord_t *record) {
     return true;
 }
 
-// Runs once the key has been sent, and not at all if something else, such as
-// the Leader key, took it. QMK holds Caps Lock down for 80 ms when it taps it
-// (TAP_HOLD_CAPS_DELAY), so doing this first would hold Enter up.
+// Runs once the key has been sent. QMK holds Caps Lock down for 80 ms when it
+// taps it (TAP_HOLD_CAPS_DELAY), so doing this first would hold Enter up.
+//
+// `record` can say released here for a press: after a one-shot layer QMK
+// releases the key early, on the same record. So go by `ending` alone.
 void post_process_record_caps_message(uint16_t keycode, keyrecord_t *record) {
-    if (record->event.pressed && ending) {
-        ending = false;
-        caps_message_off();
-    }
+    finish();
     post_process_record_caps_message_kb(keycode, record);
 }
 
-// Caps Lock turned off some other way, by its own key or another keyboard, ends
-// the message, so a plain Caps Lock turned on later is left alone. The computer
-// takes a moment to report Caps Lock on, so off counts only after on.
+// Runs after the keys, every time round QMK's loop
 void housekeeping_task_caps_message(void) {
+    // an end key something else handled, as QMK does QK_GESC, never got to the
+    // function above
+    finish();
+
+    // Caps Lock turned off some other way, by its own key or another keyboard,
+    // ends the message, so a plain Caps Lock turned on later is left alone. The
+    // computer takes a moment to report Caps Lock on, so off counts only after on.
     if (active) {
         if (host_keyboard_led_state().caps_lock) {
             lit = true;
