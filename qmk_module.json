@@ -1,0 +1,14 @@
+{
+    "module_name": "Caps Message",
+    "maintainer": "ohshitgorillas",
+    "license": "MIT",
+    "url": "https://github.com/ohshitgorillas/qmk-caps-message",
+    "keycodes": [
+        {
+            "key": "CAPS_MESSAGE",
+            "aliases": [
+                "CAPSMSG"
+            ]
+        }
+    ]
+}
